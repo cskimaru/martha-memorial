@@ -30,7 +30,10 @@ if [ -n "$token" ] && [ -n "$host" ]; then
   url="https://$host"
   export TUNNEL_COMMAND="tunnel --no-autoupdate run" CLOUDFLARE_TUNNEL_TOKEN="$token"
   echo "Connecting $url ..."
-  if ! out=$(PUBLIC_URL="$url" compose up -d cloudflared 2>&1); then
+  # Exported (not only set for one command) so docker compose always sees it, whichever
+  # docker CLI Docker Desktop has put in this WSL distro.
+  export PUBLIC_URL="$url"
+  if ! out=$(compose up -d cloudflared 2>&1); then
     echo "$out" >&2
     echo "Couldn't start the tunnel connector (details above)." >&2
     exit 1
@@ -65,6 +68,7 @@ else
   fi
 fi
 
+export PUBLIC_URL="$url"
 echo "Building the memorial (the first time this takes several minutes)..."
 # Plain progress: the animated display needs a console and fails on some Docker Desktop versions.
 PUBLIC_URL="$url" compose build web auth memorial media backup
