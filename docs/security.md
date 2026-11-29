@@ -4,7 +4,7 @@
 
 * No public sign-up: accounts are created from single-use invitation links that expire after 14 days. The
   token travels in the URL fragment, so it never reaches server logs.
-* Passwords are hashed with Argon2id; minimum 10 characters, may not contain the email name.
+* Passwords are hashed with Argon2id; minimum 8 characters, may not contain the email name.
 * Five failed sign-ins lock the account for 15 minutes; sign-in is also rate-limited per address. Unknown
   emails get the same answer and the same timing as wrong passwords.
 * Access tokens last 15 minutes. Refresh tokens rotate on every use; reusing an old one ends every session in

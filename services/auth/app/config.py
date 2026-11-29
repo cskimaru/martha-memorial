@@ -19,7 +19,7 @@ class Settings(CommonSettings):
     cookie_secure: bool = True
     max_failed_logins: int = 5
     lockout_minutes: int = 15
-    min_password_length: int = 10
+    min_password_length: int = 8
 
     def private_key_pem(self) -> str:
         if self.jwt_private_key:
