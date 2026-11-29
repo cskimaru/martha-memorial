@@ -63,6 +63,7 @@ class InviteInfoOut(BaseModel):
 class UserPatch(BaseModel):
     roles: list[str] | None = None
     is_active: bool | None = None
+    display_name: str | None = Field(default=None, min_length=1, max_length=120)
 
     @field_validator("roles")
     @classmethod
@@ -73,3 +74,23 @@ class UserPatch(BaseModel):
 class PasswordChangeIn(BaseModel):
     current_password: str = Field(max_length=256)
     new_password: str = Field(max_length=256)
+
+
+class ForgotIn(BaseModel):
+    email: EmailStr
+
+
+class ResetIn(BaseModel):
+    token: str = Field(min_length=20, max_length=200)
+    password: str = Field(max_length=256)
+
+
+class ResetLinkOut(BaseModel):
+    reset_url: str
+    expires_at: datetime
+    emailed: bool = False
+
+
+class ResetInfoOut(BaseModel):
+    email: str
+    display_name: str

@@ -18,15 +18,20 @@ from memorial_common.security import (
 )
 
 from .config import Settings
-from .models import AuditLog, Invitation, RefreshToken, User
+from .mailer import mail_enabled, send_mail
+from .models import AuditLog, Invitation, PasswordReset, RefreshToken, User
 from .passwords import hash_password, needs_rehash, verify_password
 from .schemas import (
     AcceptIn,
+    ForgotIn,
     InviteIn,
     InviteInfoOut,
     InviteOut,
     LoginIn,
     PasswordChangeIn,
+    ResetIn,
+    ResetInfoOut,
+    ResetLinkOut,
     UserOut,
     UserPatch,
 )
@@ -386,12 +391,130 @@ async def patch_user(
             raise HTTPException(409, "The memorial needs at least one owner.")
     user.roles = ",".join(new_roles)
     user.is_active = new_active
+    if body.display_name is not None:
+        user.display_name = body.display_name.strip()
     if not new_active:
         await s.execute(
             update(RefreshToken)
             .where(RefreshToken.user_id == user.id, RefreshToken.revoked_at.is_(None))
             .values(revoked_at=utcnow())
         )
-    audit(s, request, p.user_id, "user.updated", user.email, f"roles={user.roles} active={user.is_active}")
+    audit(
+        s,
+        request,
+        p.user_id,
+        "user.updated",
+        user.email,
+        f"roles={user.roles} active={user.is_active} name={user.display_name}",
+    )
+    await s.commit()
+    return user_out(user)
+
+
+# ---- Password resets ----
+
+
+async def _new_reset(
+    s: AsyncSession, settings: Settings, user: User, created_by: str | None
+) -> tuple[str, PasswordReset]:
+    # Only the newest link works: earlier unused ones are cancelled.
+    await s.execute(
+        update(PasswordReset)
+        .where(PasswordReset.user_id == user.id, PasswordReset.used_at.is_(None))
+        .values(used_at=utcnow())
+    )
+    raw = opaque_token()
+    pr = PasswordReset(
+        user_id=user.id,
+        token_hash=sha256(raw),
+        created_by=created_by,
+        expires_at=utcnow() + timedelta(hours=settings.reset_ttl_hours),
+    )
+    s.add(pr)
+    return f"{settings.site_origin}/reset#{raw}", pr
+
+
+def _reset_email(user: User, url: str, settings: Settings) -> str:
+    return (
+        f"Hello {user.display_name},\n\n"
+        "Someone (hopefully you) asked to reset the password for your family account on the memorial.\n"
+        f"Choose a new password here (the link works once, for {settings.reset_ttl_hours} hours):\n\n{url}\n\n"
+        "If you didn't ask for this, you can ignore this email; your password stays the same.\n"
+    )
+
+
+@router.post("/users/{user_id}/reset-link", response_model=ResetLinkOut)
+async def owner_reset_link(
+    user_id: str,
+    request: Request,
+    p: Principal = Depends(require_roles(ROLE_OWNER)),
+    s: AsyncSession = Depends(session_dep),
+    settings: Settings = Depends(settings_dep),
+) -> ResetLinkOut:
+    user = await s.get(User, user_id)
+    if not user:
+        raise HTTPException(404, "That account doesn't exist.")
+    url, pr = await _new_reset(s, settings, user, p.user_id)
+    audit(s, request, p.user_id, "password.reset_link", user.email)
+    await s.commit()
+    # Shown once to the owner, who sends it privately (e.g. on WhatsApp).
+    return ResetLinkOut(reset_url=url, expires_at=pr.expires_at)
+
+
+@router.post("/password/forgot", status_code=202, dependencies=[Depends(rate_limit("forgot", 5, 900))])
+async def forgot_password(
+    body: ForgotIn,
+    request: Request,
+    s: AsyncSession = Depends(session_dep),
+    settings: Settings = Depends(settings_dep),
+) -> dict:
+    """Email a reset link. The answer is the same whether or not the email has an account."""
+    user = (await s.execute(select(User).where(User.email == body.email.lower()))).scalar_one_or_none()
+    if user and user.is_active and mail_enabled(settings):
+        url, _ = await _new_reset(s, settings, user, None)
+        audit(s, request, user.id, "password.reset_requested", user.email)
+        await s.commit()
+        await send_mail(
+            settings, user.email, "Reset your password for the family memorial", _reset_email(user, url, settings)
+        )
+    return {"email_enabled": mail_enabled(settings)}
+
+
+async def _valid_reset(s: AsyncSession, token: str) -> tuple[PasswordReset, User]:
+    pr = (await s.execute(select(PasswordReset).where(PasswordReset.token_hash == sha256(token)))).scalar_one_or_none()
+    user = await s.get(User, pr.user_id) if pr else None
+    if not pr or not user or pr.used_at or aware(pr.expires_at) <= utcnow() or not user.is_active:
+        raise HTTPException(404, "This reset link is no longer valid. Ask for a new one.")
+    return pr, user
+
+
+@router.get("/password/reset/lookup", response_model=ResetInfoOut, dependencies=[Depends(rate_limit("reset", 30, 600))])
+async def lookup_reset(token: str, s: AsyncSession = Depends(session_dep)) -> ResetInfoOut:
+    _, user = await _valid_reset(s, token)
+    return ResetInfoOut(email=user.email, display_name=user.display_name)
+
+
+@router.post("/password/reset", response_model=UserOut, dependencies=[Depends(rate_limit("reset", 30, 600))])
+async def reset_password(
+    body: ResetIn,
+    request: Request,
+    response: Response,
+    s: AsyncSession = Depends(session_dep),
+    settings: Settings = Depends(settings_dep),
+) -> UserOut:
+    pr, user = await _valid_reset(s, body.token)
+    check_password_strength(body.password, settings, user.email)
+    user.password_hash = hash_password(body.password)
+    user.failed_logins = 0
+    user.locked_until = None
+    user.last_login_at = utcnow()
+    pr.used_at = utcnow()
+    await s.execute(
+        update(RefreshToken)
+        .where(RefreshToken.user_id == user.id, RefreshToken.revoked_at.is_(None))
+        .values(revoked_at=utcnow())
+    )
+    await issue_session(s, response, request, settings, user)
+    audit(s, request, user.id, "password.reset", user.email)
     await s.commit()
     return user_out(user)

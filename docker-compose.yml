@@ -59,8 +59,15 @@ services:
     <<: *service
     image: ${REGISTRY:-ghcr.io/owner/martha-memorial}/auth:${IMAGE_TAG:-latest}
     build: { context: ., dockerfile: deploy/docker/Dockerfile.service, args: { SERVICE: auth } }
+    environment:
+      <<: *service-env
+      # "Forgot password" emails (e.g. Brevo: SMTP_HOST=smtp-relay.brevo.com:587, key in secrets/smtp_password).
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+      MAIL_FROM: ${MAIL_FROM:-}
     secrets:
       - { source: auth_database_url, target: database_url }
+      - { source: smtp_password, target: smtp_password }
       - { source: redis_url, target: redis_url }
       - { source: jwt_private_pem, target: jwt_private_key }
       - { source: ip_hash_salt, target: ip_hash_salt }

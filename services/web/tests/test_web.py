@@ -197,3 +197,11 @@ async def test_request_id_is_passed_to_the_memorial_service(client):
     r = await client.get("/", headers={"X-Request-ID": "trace-123"})
     assert r.headers["x-request-id"] == "trace-123"
     assert story.calls.last.request.headers["x-request-id"] == "trace-123"
+
+
+async def test_reset_page_is_private_and_not_indexed(client):
+    r = await client.get("/reset")
+    assert r.status_code == 200
+    assert r.headers["cache-control"] == "no-store"
+    assert '<meta name="robots" content="noindex">' in r.text
+    assert "Disallow: /reset" in (await client.get("/robots.txt")).text

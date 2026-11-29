@@ -9,7 +9,7 @@
   // Requests that must not trigger a session refresh: signing in, the refresh itself, and
   // the invitation pages used before an account exists. Everything else (including family
   // account management under /api/auth/) refreshes an expired session and retries once.
-  const NO_REFRESH = ["/api/auth/login", "/api/auth/refresh", "/api/auth/logout", "/api/auth/invitations/lookup", "/api/auth/invitations/accept"];
+  const NO_REFRESH = ["/api/auth/login", "/api/auth/refresh", "/api/auth/logout", "/api/auth/invitations/lookup", "/api/auth/invitations/accept", "/api/auth/password/forgot", "/api/auth/password/reset"];
 
   let refreshing = null;
   async function refresh() {

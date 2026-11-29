@@ -137,6 +137,11 @@ async def invite(request: Request) -> HTMLResponse:
     return templates.TemplateResponse(request, "invite.html", {}, headers=NO_STORE)
 
 
+@app.get("/reset", response_class=HTMLResponse)
+async def reset(request: Request) -> HTMLResponse:
+    return templates.TemplateResponse(request, "reset.html", {}, headers=NO_STORE)
+
+
 @app.get("/robots.txt", response_class=PlainTextResponse)
 async def robots() -> str:
-    return "User-agent: *\nDisallow: /family\nDisallow: /invite\nDisallow: /api/\n"
+    return "User-agent: *\nDisallow: /family\nDisallow: /invite\nDisallow: /reset\nDisallow: /api/\n"

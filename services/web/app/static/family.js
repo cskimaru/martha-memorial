@@ -29,6 +29,56 @@
     ({ tributes: loadTributes, photos: loadPhotos, people: loadPeople, account: () => {} })[name]();
   }
 
+  // ---- Forgotten password (self-service) ----
+  $("forgot-open").addEventListener("click", () => {
+    $("login-form").hidden = true; $("forgot-form").hidden = false; $("fg-done").hidden = true;
+    $("fg-email").value = $("l-email").value.trim(); $("fg-email").focus();
+  });
+  $("forgot-close").addEventListener("click", () => { $("forgot-form").hidden = true; $("login-form").hidden = false; });
+  $("forgot-form").addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    $("fg-err").textContent = "";
+    try {
+      const r = await api("POST", "/api/auth/password/forgot", { email: $("fg-email").value.trim() });
+      $("fg-done").hidden = false;
+      $("fg-done").textContent = r && r.email_enabled
+        ? "If that email has a family account, a reset link is on its way. Check your inbox and spam folder; the link works for 24 hours."
+        : "Email isn't set up for this memorial yet. Ask the person managing it (Family area → Family members → Edit) to send you a reset link.";
+    } catch (e) { $("fg-err").textContent = e.message; }
+  });
+
+  // ---- Edit a family member (owners) ----
+  let editing = null;
+  function openMember(u) {
+    editing = u;
+    $("m-email").textContent = u.email;
+    $("m-name").value = u.display_name;
+    document.querySelectorAll("input[name=m-role]").forEach((c) => { c.checked = u.roles.includes(c.value); });
+    $("m-err").textContent = ""; $("m-reset-row").hidden = true; $("m-reset-url").value = "";
+    $("member-ov").hidden = false; $("m-name").focus();
+  }
+  $("member-form").addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    $("m-err").textContent = "";
+    const roles = [...document.querySelectorAll("input[name=m-role]:checked")].map((c) => c.value);
+    try {
+      await api("PATCH", `/api/auth/users/${editing.id}`, { display_name: $("m-name").value.trim(), roles });
+      $("member-ov").hidden = true; toast("Saved"); loadPeople();
+      if (editing.id === user.id) start();
+    } catch (e) { $("m-err").textContent = e.message; }
+  });
+  $("m-reset").addEventListener("click", async () => {
+    $("m-err").textContent = "";
+    try {
+      const r = await api("POST", `/api/auth/users/${editing.id}/reset-link`);
+      $("m-reset-url").value = r.reset_url; $("m-reset-row").hidden = false; $("m-reset-url").select();
+    } catch (e) { $("m-err").textContent = e.message; }
+  });
+  $("m-reset-copy").addEventListener("click", async () => {
+    const input = $("m-reset-url");
+    try { await navigator.clipboard.writeText(input.value); toast("Link copied"); } catch (e) { input.select(); toast("Select the link and copy it"); }
+  });
+
   // ---- Sign in / out ----
   $("login-form").addEventListener("submit", async (ev) => {
     ev.preventDefault();
@@ -105,8 +155,10 @@
         if (u.id !== user.id) confirmClick(act, "Confirm", async () => {
           try { await api("PATCH", `/api/auth/users/${u.id}`, { is_active: !u.is_active }); loadPeople(); } catch (e) { toast(e.message); }
         });
+        const edit = h("button", { class: "btn link", type: "button", onclick: () => openMember(u) }, "Edit");
+        const access = u.id === user.id ? h("span", { class: "hint" }, "You") : u.is_active ? act : h("span", null, "No access ", act);
         return h("tr", null, h("td", null, u.display_name), h("td", null, u.email), h("td", null, u.roles.map((r) => ROLE_NAMES[r]).join(", ")),
-          h("td", null, fmt(u.last_login_at)), h("td", null, u.id === user.id ? "You" : u.is_active ? act : h("span", null, "No access ", act)));
+          h("td", null, fmt(u.last_login_at)), h("td", { class: "row-actions" }, edit, " ", access));
       }));
       $("invites-body").replaceChildren(...invites.map((i) => {
         const state = i.accepted_at ? "Accepted" : i.revoked_at ? "Cancelled" : new Date(i.expires_at) < new Date() ? "Expired" : "Waiting";

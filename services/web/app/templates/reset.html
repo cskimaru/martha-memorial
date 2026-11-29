@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}Choose a new password{% endblock %}
+{% block meta %}<meta name="robots" content="noindex"><meta name="referrer" content="no-referrer">{% endblock %}
+{% block body %}
+<main class="wrap family-dash">
+  <h1>Choose a new password</h1>
+  <p class="notice" id="rs-loading">Checking your link…</p>
+  <p class="notice bad" id="rs-bad" hidden></p>
+  <form class="inline" id="reset-form" hidden novalidate>
+    <p>New password for <strong id="rs-email"></strong>.</p>
+    <div class="field"><label for="rs-password">New password (at least 8 characters)</label><input id="rs-password" type="password" minlength="8" required autocomplete="new-password"></div>
+    <div class="form-actions"><button class="btn" type="submit">Save and sign in</button><span class="err" id="rs-err" role="alert"></span></div>
+  </form>
+  <p class="hint"><a href="/family">Back to sign in</a></p>
+</main>
+{% endblock %}
+{% block scripts %}<script src="/static/reset.js?v={{ asset_version }}" defer></script>{% endblock %}

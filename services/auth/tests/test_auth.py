@@ -216,3 +216,83 @@ def test_allowed_origins_setting():
 
     s = CommonSettings(site_origin="https://abc.trycloudflare.com/", extra_origins="http://localhost:8080, ")
     assert s.allowed_origins == {"https://abc.trycloudflare.com", "http://localhost:8080"}
+
+
+async def _guest():
+    from app.main import app
+
+    return AsyncClient(
+        transport=ASGITransport(app=app), base_url="http://testserver", headers={"origin": "http://testserver"}
+    )
+
+
+async def _make_member(client, owner, email):
+    await login(client, owner["email"], owner["password"])
+    r = await client.post("/api/auth/invitations", json={"email": email, "display_name": "Cuz", "roles": ["editor"]})
+    token = r.json()["invite_url"].split("#", 1)[1]
+    async with await _guest() as g:
+        r = await g.post(
+            "/api/auth/invitations/accept", json={"token": token, "display_name": "Cuz", "password": "tea at granny's"}
+        )
+        return r.json()["id"]
+
+
+async def test_owner_edits_member_name_and_roles(client, owner):
+    uid = await _make_member(client, owner, f"edit-{uuid.uuid4().hex[:6]}@example.com")
+    r = await client.patch(
+        f"/api/auth/users/{uid}", json={"display_name": "Cousin Moraa", "roles": ["editor", "owner"]}
+    )
+    assert r.status_code == 200, r.text
+    assert r.json()["display_name"] == "Cousin Moraa"
+    assert r.json()["roles"] == ["editor", "owner"]
+
+
+async def test_owner_reset_link_unlocks_and_works_once(client, owner):
+    email = f"reset-{uuid.uuid4().hex[:6]}@example.com"
+    uid = await _make_member(client, owner, email)
+    async with await _guest() as g:
+        for _ in range(5):
+            await login(g, email, "wrong password!!")
+        assert (await login(g, email, "tea at granny's")).status_code == 423
+    r = await client.post(f"/api/auth/users/{uid}/reset-link")
+    assert r.status_code == 200, r.text
+    token = r.json()["reset_url"].split("#", 1)[1]
+    async with await _guest() as g:
+        info = await g.get("/api/auth/password/reset/lookup", params={"token": token})
+        assert info.json()["email"] == email
+        weak = await g.post("/api/auth/password/reset", json={"token": token, "password": "short"})
+        assert weak.status_code == 422
+        ok = await g.post("/api/auth/password/reset", json={"token": token, "password": "new garden path"})
+        assert ok.status_code == 200, ok.text
+        assert (await g.get("/api/auth/me")).status_code == 200  # signed in straight away
+        again = await g.post("/api/auth/password/reset", json={"token": token, "password": "another one here"})
+        assert again.status_code == 404
+    async with await _guest() as g:
+        assert (await login(g, email, "new garden path")).status_code == 200
+
+
+async def test_forgot_password_emails_link_without_revealing_accounts(client, owner, monkeypatch):
+    from app import routes
+
+    sent = []
+
+    async def fake_send(settings, to, subject, body):
+        sent.append((to, body))
+        return True
+
+    monkeypatch.setattr(routes, "send_mail", fake_send)
+    monkeypatch.setattr(routes, "mail_enabled", lambda s: True)
+    async with await _guest() as g:
+        r1 = await g.post("/api/auth/password/forgot", json={"email": owner["email"]})
+        r2 = await g.post("/api/auth/password/forgot", json={"email": "nobody@example.com"})
+    assert r1.status_code == r2.status_code == 202
+    assert r1.json() == r2.json()
+    assert [to for to, _ in sent] == [owner["email"]]
+    assert "http://testserver/reset#" in sent[0][1]
+
+
+async def test_reset_link_is_owner_only(client, owner):
+    uid = await _make_member(client, owner, f"own-{uuid.uuid4().hex[:6]}@example.com")
+    async with await _guest() as g:
+        await login(g, "nobody@example.com", "x")
+        assert (await g.post(f"/api/auth/users/{uid}/reset-link")).status_code == 401

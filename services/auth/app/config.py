@@ -20,6 +20,15 @@ class Settings(CommonSettings):
     max_failed_logins: int = 5
     lockout_minutes: int = 15
     min_password_length: int = 8
+    reset_ttl_hours: int = 24
+
+    # Email for "forgot password" links. SMTP_HOST as host:port, e.g. smtp-relay.brevo.com:587.
+    # The password comes from SMTP_PASSWORD or the smtp_password secret. Empty host: no email,
+    # and family members ask an owner for a reset link instead.
+    smtp_host: str = ""
+    smtp_username: str = ""
+    smtp_password: str = ""
+    mail_from: str = ""
 
     def private_key_pem(self) -> str:
         if self.jwt_private_key:

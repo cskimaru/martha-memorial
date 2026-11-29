@@ -368,3 +368,4 @@ nav.toc .wrap.toc-inner{display:block;position:relative;overflow:visible;padding
   .toc-more.next{right:.25rem}
 }
 nav.toc{background:var(--paper)}  /* solid, so page text doesn't show through when it sticks to the top */
+.row-actions{white-space:nowrap}

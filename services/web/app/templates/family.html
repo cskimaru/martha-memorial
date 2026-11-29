@@ -14,8 +14,16 @@
       <div class="field"><label for="l-email">Email</label><input id="l-email" type="email" autocomplete="username" required></div>
       <div class="field"><label for="l-password">Password</label><input id="l-password" type="password" autocomplete="current-password" required></div>
     </div>
-    <div class="form-actions"><button class="btn" type="submit">Sign in</button><span class="err" id="l-err" role="alert"></span></div>
+    <div class="form-actions"><button class="btn" type="submit">Sign in</button><button class="btn link" type="button" id="forgot-open">Forgot your password?</button><span class="err" id="l-err" role="alert"></span></div>
     <p class="hint">Family accounts are created by invitation. Ask the person managing the memorial to invite you.</p>
+  </form>
+
+  <form class="inline" id="forgot-form" hidden novalidate>
+    <h2>Reset your password</h2>
+    <p class="hint">Enter the email you sign in with. We'll email you a link to choose a new password.</p>
+    <div class="field"><label for="fg-email">Email</label><input id="fg-email" type="email" autocomplete="username" required></div>
+    <div class="form-actions"><button class="btn" type="submit">Send reset link</button><button class="btn ghost" type="button" id="forgot-close">Back to sign in</button><span class="err" id="fg-err" role="alert"></span></div>
+    <p class="notice" id="fg-done" hidden></p>
   </form>
 
   <div id="dash" hidden class="stack">
@@ -58,6 +66,23 @@
       <h2>Invitations</h2>
       <div class="table-wrap"><table><thead><tr><th>Email</th><th>Roles</th><th>Status</th><th></th></tr></thead><tbody id="invites-body"></tbody></table></div>
     </section>
+
+    <div class="overlay" id="member-ov" hidden>
+      <form class="sheet" id="member-form" novalidate>
+        <h2>Edit family member</h2>
+        <p class="hint" id="m-email"></p>
+        <div class="field"><label for="m-name">Name</label><input id="m-name" maxlength="120" required></div>
+        <div class="field"><span class="label">What they can do</span>
+          <label class="check"><input type="checkbox" name="m-role" value="editor"> Add and edit stories and photos</label>
+          <label class="check"><input type="checkbox" name="m-role" value="owner"> Manage everything, including family accounts</label>
+        </div>
+        <div class="form-actions"><button class="btn" type="submit">Save changes</button><button class="btn ghost" type="button" data-close>Cancel</button><span class="err" id="m-err" role="alert"></span></div>
+        <h3>Forgotten password?</h3>
+        <p class="hint">Create a one-time link for them to choose a new password. It also lifts a sign-in lock. Send it privately, e.g. on WhatsApp; it works once, for 24 hours.</p>
+        <div class="form-actions"><button class="btn small ghost" type="button" id="m-reset">Create password reset link</button></div>
+        <div class="copy-row" id="m-reset-row" hidden><input id="m-reset-url" readonly aria-label="Password reset link"><button class="btn small" type="button" id="m-reset-copy">Copy link</button></div>
+      </form>
+    </div>
 
     <section data-panel="account" class="stack" hidden>
       <form class="inline" id="password-form" novalidate>
